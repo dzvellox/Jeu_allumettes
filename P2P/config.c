@@ -30,6 +30,7 @@ int config_pair(Config *c,const char *s) {
 int config_valide(const Config *c,char *e,unsigned n) {
 #define ERREUR(s) do { snprintf(e,n,"%s",s); return 0; } while(0)
     if(c->nombre<1 || c->nombre>MAX_ALLUMETTES || c->joueurs<2 || c->joueurs>MAX_JOUEURS) ERREUR("Nombre de joueurs ou d'allumettes invalide");
+    if(c->duplex && (c->mode!=MODE_TCP || c->total!=2)) ERREUR("Duplex : TCP avec deux joueurs uniquement");
     if(c->mode==MODE_LOCAL) return 1;
     if(c->mode!=MODE_TCP && c->mode!=MODE_UDP) ERREUR("Mode invalide");
     if(c->total<c->joueurs || c->total>MAX_PAIRS || c->id<1 || c->id>c->total || c->port<1 || c->port>65535) ERREUR("Identifiant, port ou nombre de pairs invalide");

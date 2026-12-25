@@ -12,6 +12,7 @@ int transport_ouvrir(Transport *t,const Config *c) {
     memset(t,0,sizeof *t); t->config=*c; t->fd=-1;
     for(int k=0;k<MAX_PAIRS;k++) { t->sorties[k].fd=-1; t->adresses[k].sin_family=AF_INET; t->adresses[k].sin_port=htons(c->pairs[k].port); inet_pton(AF_INET,c->pairs[k].ip,&t->adresses[k].sin_addr); }
     for(int k=0;k<ENTRANTS_MAX;k++) t->entrees[k].fd=-1;
+    if(c->duplex && c->id==2) return 1;
     t->fd=socket_nonbloquante(c->mode==MODE_TCP?SOCK_STREAM:SOCK_DGRAM);
     if(t->fd<0) return 0;
     if(c->mode==MODE_TCP) { int oui=1; setsockopt(t->fd,SOL_SOCKET,SO_REUSEADDR,&oui,sizeof oui); }
@@ -28,6 +29,11 @@ void transport_fermer(Transport *t) {
 void transport_envoyer(Transport *t,int id,const char *s) { if(id==t->config.id || id<1 || id>t->config.total) return; if(t->config.mode==MODE_TCP) tcp_envoyer(t,id,s); else udp_envoyer(t,id,s); }
 void transport_tick(Transport *t,uint64_t now,Reception cb,void *ctx) { if(t->config.mode==MODE_TCP) tcp_tick(t,now,cb,ctx); else udp_tick(t,cb,ctx); }
 void transport_select(const Transport *t,fd_set *fds,int *max) {
+    if(t->config.duplex) {
+        int fd=t->sorties[2-t->config.id].fd;
+        if(fd>=0) { FD_SET(fd,fds); if(fd>*max) *max=fd; }
+        if(fd>=0) return;
+    }
     if(t->fd>=0) { FD_SET(t->fd,fds); if(t->fd>*max) *max=t->fd; }
     if(t->config.mode==MODE_TCP) for(int k=0;k<ENTRANTS_MAX;k++) { int fd=t->entrees[k].fd; if(fd>=0) { FD_SET(fd,fds); if(fd>*max) *max=fd; } }
 }

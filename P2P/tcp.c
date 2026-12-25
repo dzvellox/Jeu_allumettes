@@ -10,11 +10,32 @@ void tcp_envoyer(Transport *t,int id,const char *msg) {
     if(s->envoye) { memmove(s->file,s->file+s->envoye,s->longueur-s->envoye); s->longueur-=s->envoye; s->envoye=0; }
     if(n<=sizeof s->file-s->longueur) { memcpy(s->file+s->longueur,msg,n); s->longueur+=n; }
 }
-static void sorties(Transport *t,uint64_t now) {
+static int lire(int fd,EntreeTCP *e,Reception cb,void *ctx) {
+    char buf[2048]; ssize_t n=recv(fd,buf,sizeof buf,0);
+    if(n<=0) return n<0 && (errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR);
+    for(ssize_t p=0;p<n;p++) {
+        if(buf[p]=='\n') {
+            e->ligne[e->longueur]=0;
+            if(e->longueur) cb(ctx,e->ligne,e->ip,0);
+            e->longueur=0;
+        } else if(buf[p]==0 || e->longueur>=MESSAGE_MAX-1) return 0;
+        else e->ligne[e->longueur++]=buf[p];
+    }
+    return 1;
+}
+static void sorties(Transport *t,uint64_t now,Reception cb,void *ctx) {
     for(int k=0;k<t->config.total;k++) {
         if(k+1==t->config.id) continue;
         SortieTCP *s=&t->sorties[k];
-        if(s->fd<0 && now>=s->prochain) {
+        if(s->fd<0 && t->config.duplex && t->config.id==1) {
+            struct sockaddr_in addr; socklen_t len=sizeof addr;
+            int fd=accept(t->fd,(struct sockaddr *)&addr,&len);
+            if(fd<0) continue;
+            if(addr.sin_addr.s_addr!=t->adresses[k].sin_addr.s_addr || !nonbloquant(fd)) {
+                close(fd); continue;
+            }
+            s->fd=fd;
+        } else if(s->fd<0 && now>=s->prochain) {
             s->fd=socket_nonbloquante(SOCK_STREAM); s->prochain=now+300;
             if(s->fd<0) continue;
             int r=connect(s->fd,(struct sockaddr *)&t->adresses[k],sizeof(struct sockaddr_in));
@@ -27,9 +48,15 @@ static void sorties(Transport *t,uint64_t now) {
             if(poll(&p,1,0)>0) { int err=0; socklen_t len=sizeof err; if(getsockopt(s->fd,SOL_SOCKET,SO_ERROR,&err,&len)<0 || err) { deconnecter(s,now); continue; } s->connexion=0; }
             else { if(now>=s->prochain) deconnecter(s,now); continue; }
         }
-        /* Le canal sortant ne recoit pas de messages applicatifs. */
-        char ch; ssize_t r=recv(s->fd,&ch,1,MSG_PEEK);
-        if(r>=0 || (errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR)) { deconnecter(s,now); continue; }
+        if(t->config.duplex) {
+            /* Le descripteur appartient a la sortie, seule la ligne est tamponnee ici. */
+            EntreeTCP *e=&t->entrees[0];
+            e->ip=t->adresses[k].sin_addr.s_addr;
+            if(!lire(s->fd,e,cb,ctx)) { e->longueur=0; deconnecter(s,now); continue; }
+        } else {
+            char ch; ssize_t r=recv(s->fd,&ch,1,MSG_PEEK);
+            if(r>=0 || (errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR)) { deconnecter(s,now); continue; }
+        }
         if(s->envoye<s->longueur) {
             ssize_t n=send(s->fd,s->file+s->envoye,s->longueur-s->envoye,MSG_NOSIGNAL);
             if(n>0) s->envoye+=(size_t)n;
@@ -39,7 +66,8 @@ static void sorties(Transport *t,uint64_t now) {
     }
 }
 void tcp_tick(Transport *t,uint64_t now,Reception cb,void *ctx) {
-    sorties(t,now);
+    sorties(t,now,cb,ctx);
+    if(t->config.duplex) return;
     for(int a=0;a<ENTRANTS_MAX;a++) {
         struct sockaddr_in addr; socklen_t len=sizeof addr;
         int fd=accept(t->fd,(struct sockaddr *)&addr,&len); if(fd<0) break;
@@ -50,12 +78,6 @@ void tcp_tick(Transport *t,uint64_t now,Reception cb,void *ctx) {
     }
     for(int k=0;k<ENTRANTS_MAX;k++) {
         EntreeTCP *e=&t->entrees[k]; if(e->fd<0) continue;
-        char buf[2048]; ssize_t n=recv(e->fd,buf,sizeof buf,0);
-        if(n==0 || (n<0 && errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR)) { close(e->fd); e->fd=-1; continue; }
-        for(ssize_t p=0;p<n;p++) {
-            if(buf[p]=='\n') { e->ligne[e->longueur]=0; if(e->longueur) cb(ctx,e->ligne,e->ip,0); e->longueur=0; }
-            else if(buf[p]==0 || e->longueur>=MESSAGE_MAX-1) { close(e->fd); e->fd=-1; break; }
-            else e->ligne[e->longueur++]=buf[p];
-        }
+        if(!lire(e->fd,e,cb,ctx)) { close(e->fd); e->fd=-1; }
     }
 }

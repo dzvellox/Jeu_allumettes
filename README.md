@@ -189,6 +189,18 @@ Ouvrir deux terminaux dans le même environnement Linux/WSL. L'adresse `127.0.0.
 
 ### 4.5. Deux ordinateurs sur un réseau local
 
+#### Windows avec Ubuntu sous WSL2 en mode NAT
+
+Sur les deux PC, décompresser la même version du projet et installer les dépendances dans Ubuntu avec `sudo apt install build-essential libx11-dev`. WSLg doit fonctionner. Fermer les anciennes fenêtres du jeu.
+
+1. Sur **192.168.1.156**, lancer `J1-Heberger.bat` par clic droit **Exécuter en tant qu’administrateur** pour autoriser le port TCP 5050 uniquement depuis 192.168.1.110. Si le pare-feu autorise déjà ce trafic, un double-clic suffit.
+2. Sur **192.168.1.110**, double-cliquer sur `J2-Rejoindre.bat`. Les lanceurs compilent le jeu et ouvrent directement la même session de dix allumettes.
+3. Attendre la synchronisation. J1 commence. Garder les consoles ouvertes et fermer le jeu par sa fenêtre graphique pour que le lanceur retire la règle à la sortie. En cas d’arrêt brutal, supprimer si nécessaire la règle « Allumettes J1 temporaire » dans le pare-feu Windows.
+
+Si les adresses changent, modifier `$PC1` et `$PC2` au début de `lan.ps1` sur les deux PC. Le relais Windows de J1 vérifie l’adresse de J2 et transmet les données à Ubuntu sur le port interne 5051. L’option `--tcp --duplex` utilise une seule connexion bidirectionnelle à deux joueurs. J2 n’a besoin d’aucun port entrant. Les deux lanceurs sont nécessaires pour ce mode.
+
+#### Linux avec adresses directement accessibles
+
 Relever l'adresse IPv4 accessible de chaque machine avec `ip -4 addr`. Exemple fictif : PC1 = `192.168.1.10`, PC2 = `192.168.1.11`. Remplacer ces valeurs par les véritables adresses.
 
 ```bash

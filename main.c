@@ -37,6 +37,7 @@ static void aide(const char *nom) {
     puts("Sans option : menu graphique. --console : jeu local terminal.\n"
          "--id N --port N --peer ID@IPv4:PORT (repeter pour chaque pair)\n"
          "--players N --matches N --total N --session NOM --headless\n"
+         "--duplex : en TCP a deux, seul J1 ecoute et J2 se connecte.\n"
          "--headless : mode reseau terminal pour les tests ; saisir 1, 2, 3 ou q.");
 }
 static int lire_args(int argc,char **argv,Config *c,int *headless) {
@@ -47,6 +48,7 @@ static int lire_args(int argc,char **argv,Config *c,int *headless) {
         else if(!strcmp(a,"--udp")) c->mode=MODE_UDP;
         else if(!strcmp(a,"--local")) c->mode=MODE_LOCAL;
         else if(!strcmp(a,"--headless")) *headless=1;
+        else if(!strcmp(a,"--duplex")) c->duplex=1;
         else {
             if(k+1>=argc) return 0;
             const char *v=argv[++k];

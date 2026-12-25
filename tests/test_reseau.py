@@ -17,6 +17,7 @@ class Pair:
     def __init__(self, mode, ident, ps, players, matches, session):
         self.id = ident
         cmd = [EXE, '--'+mode, '--headless', '--id', str(ident), '--port', str(ps[ident-1]), '--players', str(players), '--matches', str(matches), '--session', session]
+        if mode=='duplex': cmd.append('--tcp')
         for j, p in enumerate(ps, 1):
             if j != ident: cmd += ['--peer', f'{j}@127.0.0.1:{p}']
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
@@ -51,7 +52,8 @@ def synchronized(pairs, turn, left, winner):
     return all(p.state and p.state[0]==turn and p.state[1]==left and p.state[3]==winner and p.state[5]==1 for p in pairs) and len({p.state[6] for p in pairs})==1
 
 def partie(mode, players, total):
-    ps=ports(total,mode); session='test_'+uuid.uuid4().hex[:12]; peers=[]
+    ps=ports(total,'tcp' if mode=='duplex' else mode); session='test_'+uuid.uuid4().hex[:12]; peers=[]
+    if mode=='duplex': ps[1]=ps[0]  # J2 ne doit pas ouvrir de port entrant.
     try:
         peers.append(Pair(mode,1,ps,players,7,session))
         wait(peers,lambda: peers[0].state is not None)
@@ -126,4 +128,5 @@ def config_incompatible():
 if __name__=='__main__':
     for mode in ('tcp','udp'):
         partie(mode,2,2); partie(mode,3,4)
+    partie('duplex',2,2)
     faux_pair_udp(); config_incompatible()
