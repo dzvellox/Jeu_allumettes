@@ -19,7 +19,8 @@ ifeq ($(OS),Windows_NT)
 else
     SHELL := /bin/sh
     EXEC = main.out
-    LIBS ?= -lX11 -lm
+    CPPFLAGS += $(shell pkg-config --cflags xft)
+    LIBS ?= -lX11 -lm -lXft
 endif
 
 .DEFAULT_GOAL := all

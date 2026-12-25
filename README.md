@@ -6,7 +6,9 @@ Jeu des allumettes écrit en C sous Linux, avec une interface graphique X11 et u
 
 ![Langage C](https://img.shields.io/badge/Langage-C11-555555) ![Linux](https://img.shields.io/badge/Plateforme-Linux%20%2F%20WSL-555555) ![X11](https://img.shields.io/badge/IHM-X11-555555) ![TCP UDP](https://img.shields.io/badge/R%C3%A9seau-TCP%20%2F%20UDP-555555)
 
-![Menu de configuration TCP](captures/01_menu_tcp.png)
+**Windows avec Ubuntu et WSLg** — Ouvrir `Jouer.bat` sur les deux PC, puis choisir **Héberger** ou **Rejoindre**.
+
+![Menu du jeu](captures/menu.png)
 
 ## Sommaire
 
@@ -74,7 +76,7 @@ Linux (Debian, Ubuntu ou WSL2 avec WSLg pour l'affichage graphique), GCC, GNU Ma
 
 ```bash
 sudo apt update
-sudo apt install build-essential libx11-dev xfonts-base xfonts-75dpi python3
+sudo apt install build-essential libx11-dev pkg-config libxft-dev fonts-dejavu-core python3
 ```
 
 Depuis la racine du dépôt :
@@ -107,7 +109,7 @@ Attention : `make mproper` supprime aussi les anciens exécutables dans les sous
 
 ### 4.1. Menu graphique
 
-Lancer `./main.out` sans argument. Choisir **Local**, **P2P TCP** ou **P2P UDP**. En local, seuls le nombre de joueurs et le nombre d'allumettes sont nécessaires. En réseau, remplir les champs suivants :
+Ouvrir `Jouer.bat` sous Windows ou `./main.out` sous Linux. Sur ce PC, régler les joueurs et les allumettes avec les boutons − et +. Pour jouer en duo sur deux ordinateurs, voir la section 4.5. Le **mode avancé** conserve les réglages TCP et UDP directs. Le bouton **Adresses** donne accès aux pairs distants.
 
 | Champ | Valeur / règle |
 | --- | --- |
@@ -130,7 +132,8 @@ Cliquer sur un champ pour sélectionner son contenu, utiliser Tab (ou Maj+Tab) p
 | Clic sur Prendre 1, 2, 3 / touches `1`, `2`, `3` | Retirer le nombre d'allumettes indiqué si le coup est autorisé |
 | `+` / `-` à l'écran | Choisir le nombre d'allumettes de la prochaine partie locale |
 | `R` / Nouvelle partie | Rejouer en local uniquement |
-| Échap / Quitter / fermeture de fenêtre | Quitter |
+| Échap / Menu | Revenir aux réglages en quittant la partie |
+| Quitter / fermeture de fenêtre | Fermer le jeu |
 
 En réseau, attendre la synchronisation initiale. Pour rejouer, quitter et relancer tous les pairs avec une nouvelle session. Un spectateur ne peut pas retirer d'allumettes.
 
@@ -191,13 +194,13 @@ Ouvrir deux terminaux dans le même environnement Linux/WSL. L'adresse `127.0.0.
 
 #### Windows avec Ubuntu sous WSL2 en mode NAT
 
-Sur les deux PC, décompresser la même version du projet et installer les dépendances dans Ubuntu avec `sudo apt install build-essential libx11-dev`. WSLg doit fonctionner. Fermer les anciennes fenêtres du jeu.
+Sur chaque PC, décompresser le dossier complet et ouvrir **Jouer.bat**. Le jeu nécessite Ubuntu sous WSL2 avec WSLg et les dépendances de la section 3. Les anciens raccourcis ouvrent également ce menu.
 
-1. Sur **192.168.1.156**, lancer `J1-Heberger.bat` par clic droit **Exécuter en tant qu’administrateur** pour autoriser le port TCP 5050 uniquement depuis 192.168.1.110. Si le pare-feu autorise déjà ce trafic, un double-clic suffit.
-2. Sur **192.168.1.110**, double-cliquer sur `J2-Rejoindre.bat`. Les lanceurs compilent le jeu et ouvrent directement la même session de dix allumettes.
-3. Attendre la synchronisation. J1 commence. Garder les consoles ouvertes et fermer le jeu par sa fenêtre graphique pour que le lanceur retire la règle à la sortie. En cas d’arrêt brutal, supprimer si nécessaire la règle « Allumettes J1 temporaire » dans le pare-feu Windows.
+1. **Héberger** — vérifier son IPv4 préremplie, indiquer l’IPv4 du second PC et choisir **Ouvrir la partie**. L’adresse et le port à partager sont indiqués sur le plateau.
+2. **Rejoindre** — saisir l’IPv4 de l’hôte sans le port, puis indiquer le port dans son champ. Garder le même nombre d’allumettes sur les deux PC et cliquer sur **Se connecter**.
+3. Le joueur 1 commence dès la synchronisation. **Menu** ou Échap permet de corriger les réglages ou de relancer une partie sur les deux PC.
 
-Si les adresses changent, modifier `$PC1` et `$PC2` au début de `lan.ps1` sur les deux PC. Le relais Windows de J1 vérifie l’adresse de J2 et transmet les données à Ubuntu sur le port interne 5051. L’option `--tcp --duplex` utilise une seule connexion bidirectionnelle à deux joueurs. J2 n’a besoin d’aucun port entrant. Les deux lanceurs sont nécessaires pour ce mode.
+Le relais Windows filtre l’adresse du joueur 2 et utilise un port interne libre dans WSL. Si Windows bloque la connexion, fermer le jeu et relancer **Jouer.bat** en administrateur sur le PC hôte. Le relais ajoute alors une autorisation limitée au port et au joueur indiqués et la retire au retour au menu ou à la fermeture normale. En cas d’arrêt brutal, vérifier la règle « Allumettes J1 temporaire ». N’utiliser ce mode que sur un réseau de confiance.
 
 #### Linux avec adresses directement accessibles
 
@@ -428,20 +431,9 @@ La formule modulo assure le retour au joueur 1 après le dernier joueur. La mêm
 
 ## 8. Interface graphique X11
 
-L'IHM est développée directement avec Xlib, sans framework graphique. La fenêtre mesure 960 × 650 pixels et sa taille est fixe. Le plateau contient des allumettes rectangulaires en bois à tête rouge. Les cases vides représentent les allumettes retirées. Le panneau de droite indique le mode, le tour, le joueur courant, le statut réseau et les prises possibles.
+La fenêtre X11 de 980 × 660 pixels utilise Xft pour le texte. Le menu sépare les quatre modes. Sur le plateau vert, les allumettes restantes ont une tête corail. Le panneau de droite indique le joueur courant, la connexion et les prises possibles.
 
-| Couleur | Valeur | Usage |
-| --- | --- | --- |
-| Fond | `#f4f2ec` | Arrière-plan |
-| Encre | `#222722` | Titres et boutons actifs |
-| Blanc | `#ffffff` | Panneaux |
-| Bord | `#d1d1c7` | Cadres |
-| Gris | `#656b63` | Informations secondaires |
-| Clair | `#e8e8e1` | Boutons désactivés et barre de progression |
-| Rouge | `#a72b35` | Têtes des allumettes et erreurs |
-| Bois | `#d1a26d` | Tiges |
-
-L'affichage est construit dans un `Pixmap` hors écran, puis copié dans la fenêtre par `XCopyArea()`. Cette technique limite le scintillement. `XFlush()` transmet les commandes X11. Le plateau utilise cinq colonnes pour 20 allumettes ou moins, dix au-delà.
+L'affichage est construit dans un `Pixmap` hors écran, puis copié dans la fenêtre par `XCopyArea()`. Cette technique limite le scintillement. `XFlush()` transmet les commandes X11. Le plateau utilise jusqu’à douze colonnes.
 
 ```mermaid
 flowchart TD
@@ -833,28 +825,13 @@ Les tableaux ci-dessous inventorient les fonctions C de la version fournie, y co
 
 | Fonction | Rôle |
 | --- | --- |
-| `dedans(Rect, int x, int y)` | Teste l'appartenance d'un point à un rectangle pour les clics. |
-| `couleur(IHM*, int c)` | Sélectionne une couleur dans le contexte graphique. |
-| `rect(IHM*, Rect, int c)` | Dessine un rectangle plein dans le pixmap. |
-| `cadre(IHM*, Rect, int c)` | Dessine le contour d'un rectangle. |
-| `texte(IHM*, int x, int y, const char*, int c, XFontStruct*)` | Affiche une chaîne avec une police et une couleur. |
-| `centre(IHM*, Rect, const char*, int c, XFontStruct*)` | Calcule les dimensions du texte puis le centre dans un rectangle. |
-| `bouton(IHM*, Rect, const char*, int actif, int choisi)` | Dessine un bouton suivant son état visuel. |
-| `police(Display*, const char*)` | Charge la police demandée ou la police X11 `fixed`. |
-| `ihm_ouvrir()` | Alloue et initialise la fenêtre, les couleurs, le pixmap, les polices et les événements. Retourne un pointeur ou `NULL`. |
-| `ihm_nombre_initial(IHM*, int nombre)` | Met à jour la valeur proposée pour la prochaine partie locale. |
-| `ihm_fermer(IHM*)` | Libère polices, pixmap, contexte graphique, fenêtre, connexion X11 et mémoire. |
-| `ihm_fd(const IHM*)` | Retourne le descripteur X11 pour `select()`. |
-| `ihm_evenements_en_attente(IHM*)` | Indique le nombre d'événements X11 en attente (`XPending`). |
-| `peut_prendre(const VueIHM*, int p)` | Vérifie l'autorisation du contrôleur et les règles avant d'activer une prise. |
-| `baton(IHM*, int x, int y, int w, int h)` | Dessine une allumette avec tige et tête rectangulaires. |
-| `ihm_afficher(IHM*, const VueIHM*)` | Redessine tout le plateau, les allumettes, les informations et les boutons. |
-| `ihm_evenement(IHM*, const VueIHM*)` | Lit un événement disponible, traite souris/clavier/fermeture et retourne une `ActionIHM`. |
-| `champ_rect(int k)` | Calcule la position des champs de configuration. |
-| `champ_actif(int k, Mode mode)` | Détermine les champs éditables selon le mode. |
-| `afficher_config(IHM*, Mode, char valeurs[CHAMPS][CHAMP_MAX], int focus, int selection, const char *erreur)` | Dessine le menu, les champs, la sélection et les erreurs. |
-| `lire_config(Mode, char v[CHAMPS][CHAMP_MAX], Config*, char *e, unsigned n)` | Convertit et valide les valeurs saisies dans le menu. |
-| `ihm_configurer(IHM*, Config*)` | Boucle d'événements du menu ; gère le choix du mode, les saisies, la validation ou l'annulation. |
+| `ihm_ouvrir` et `ihm_fermer` | Gèrent la fenêtre X11, le tampon et les polices Xft. |
+| `ihm_configurer` | Gère la navigation, la saisie et le collage dans les champs. |
+| `formulaire`, `champ`, `actif` | Organisent les champs selon le mode et la page. |
+| `lire` | Valide les paramètres et crée la configuration. |
+| `ihm_afficher` | Dessine le plateau et les actions disponibles. |
+| `ihm_evenement` | Transmet les actions au contrôleur. |
+| `lan_detecter`, `lan_relayer`, `lan_arreter` dans `P2P/lan.c` | Détectent les adresses et gèrent le relais Windows associé à la partie. |
 
 ### 13.9. Fonctions système et X11 importantes
 
@@ -876,7 +853,7 @@ Les tableaux ci-dessous inventorient les fonctions C de la version fournie, y co
 | `XOpenDisplay()` | Ouvre la connexion au serveur graphique X11. Ce serveur graphique n'est pas un serveur central du jeu. |
 | `XCreateSimpleWindow()` / `XCreateGC()` / `XCreatePixmap()` | Crée la fenêtre, le contexte graphique et le tampon d'affichage. |
 | `XSelectInput()` / `XPending()` / `XNextEvent()` | Sélectionne et traite les événements graphiques. |
-| `XFillRectangle()` / `XDrawRectangle()` / `XDrawString()` | Dessine des formes et du texte. |
+| `XFillRectangle()` / `XFillArc()` / `XftDrawStringUtf8()` | Dessine des formes et du texte. |
 | `XCopyArea()` / `XFlush()` | Copie le tampon vers la fenêtre et transmet les commandes. |
 
 ## 14. Fonctionnement du Makefile

@@ -1,3 +1,4 @@
+#include "P2P/lan.h"
 #include "Allumette/alumette.h"
 #include "IHM/ihm.h"
 #include "P2P/p2p.h"
@@ -75,46 +76,83 @@ int main(int argc,char **argv) {
     if(!config_valide(&c,erreur,sizeof erreur)) { fprintf(stderr,"%s\n",erreur); return 1; }
     IHM *ihm=headless?NULL:ihm_ouvrir();
     if(!headless && !ihm) { fprintf(stderr,"Impossible d'ouvrir X11. Activez WSLg/X11 ou utilisez --console / --headless.\n"); return 1; }
-    if(argc==1 && !ihm_configurer(ihm,&c)) { ihm_fermer(ihm); return 0; }
-    if(ihm) ihm_nombre_initial(ihm,c.nombre);
-    Jeu jeu; jeu_initialiser_multi(&jeu,c.nombre,c.joueurs);
-    P2P reseau; int en_reseau=c.mode!=MODE_LOCAL;
-    if(en_reseau && !p2p_ouvrir(&reseau,&c,&jeu)) { fprintf(stderr,"Impossible d'ouvrir le port %d (deja utilise ?).\n",c.port); if(ihm) ihm_fermer(ihm); return 1; }
-    if(headless) { setvbuf(stdin,NULL,_IONBF,0); setvbuf(stdout,NULL,_IOLBF,0); }
-    char statut[128]="Joueurs sur ce PC", ancien[128]="";
-    VueIHM vue={.jeu=&jeu,.joueur_local=en_reseau?(c.id<=c.joueurs?c.id:-1):0,.autoriser_coup=!en_reseau,.autoriser_rejouer=!en_reseau,.mode=c.mode==MODE_TCP?"MODE P2P TCP":c.mode==MODE_UDP?"MODE P2P UDP":"MODE LOCAL",.statut=statut};
-    if(vue.joueur_local==-1) vue.mode=c.mode==MODE_TCP?"SPECTATEUR TCP":"SPECTATEUR UDP";
-    int fd=headless?STDIN_FILENO:ihm_fd(ihm), fini=0, code=0; unsigned ancien_tour=(unsigned)-1; int ancien_coup=-1, ancien_reste=-1;
-    if(fd<0 || fd>=FD_SETSIZE) { if(en_reseau) p2p_fermer(&reseau); if(ihm) ihm_fermer(ihm); return 1; }
-    if(ihm) ihm_afficher(ihm,&vue);
-    while(!fini) {
-        if(en_reseau) { p2p_tick(&reseau); p2p_statut(&reseau,statut,sizeof statut); vue.autoriser_coup=p2p_peut_jouer(&reseau); }
-        if(ancien_tour!=jeu.tour || ancien_reste!=jeu.restantes || ancien_coup!=vue.autoriser_coup || strcmp(ancien,statut)) {
-            if(ihm) ihm_afficher(ihm,&vue);
-            if(headless) printf("STATE tour=%u restantes=%d joueur=%d gagnant=%d pret=%d synchro=%d hash=%08" PRIx32 " | %s\n",jeu.tour,jeu.restantes,jeu.joueur,jeu.gagnant,vue.autoriser_coup,p2p_synchronise(&reseau),reseau.hashes[jeu.tour],statut);
-            ancien_tour=jeu.tour; ancien_reste=jeu.restantes; ancien_coup=vue.autoriser_coup; strcpy(ancien,statut);
+    Lan lan={.controle=-1};
+    int menu=argc==1;
+    if(menu) lan_detecter(&lan);
+    erreur[0]=0;
+    int code=0;
+    do {
+        if(menu && !ihm_configurer(ihm,&c,lan.locale,erreur)) break;
+        erreur[0]=0;
+        if(ihm) ihm_nombre_initial(ihm,c.nombre);
+        Jeu jeu; jeu_initialiser_multi(&jeu,c.nombre,c.joueurs);
+        P2P reseau; int en_reseau=c.mode!=MODE_LOCAL;
+        Config interne=c;
+        if(menu && c.duplex && c.id==1 && *lan.passerelle) {
+            interne.relais=1;
+            strcpy(interne.interface,lan.wsl);
+            strcpy(interne.pairs[1].ip,lan.passerelle);
         }
-        while(ihm && !fini && ihm_evenements_en_attente(ihm)) {
-            ActionIHM a=ihm_evenement(ihm,&vue);
-            if(a.type==IHM_QUITTER) fini=1;
-            else if(a.type==IHM_PRENDRE) {
-                if(en_reseau) { p2p_jouer(&reseau,a.valeur); vue.autoriser_coup=p2p_peut_jouer(&reseau); }
-                else { int j=jeu.joueur; if(jeu_jouer(&jeu,j,a.valeur)) snprintf(statut,sizeof statut,"J%d a pris %d batonnet(s)",j,a.valeur); }
-                ihm_afficher(ihm,&vue);
-            } else if(a.type==IHM_REJOUER && !en_reseau && jeu_initialiser_multi(&jeu,a.valeur,c.joueurs)) { snprintf(statut,sizeof statut,"Nouvelle partie locale"); ihm_afficher(ihm,&vue); }
+        if(en_reseau && !p2p_ouvrir(&reseau,&interne,&jeu)) {
+            snprintf(erreur,sizeof erreur,"IP locale indisponible ou port %d occupé.",c.port);
+            if(menu) continue;
+            fprintf(stderr,"%s\n",erreur); code=1; break;
         }
-        if(fini) break;
-        fd_set lecture; FD_ZERO(&lecture); FD_SET(fd,&lecture); int max=fd;
-        if(en_reseau) transport_select(&reseau.transport,&lecture,&max);
-        struct timeval delai={.tv_sec=0,.tv_usec=50000};
-        int r=select(max+1,&lecture,NULL,NULL,en_reseau?&delai:NULL);
-        if(r<0) { if(errno==EINTR) continue; perror("select"); code=1; break; }
-        if(headless && r>0 && FD_ISSET(fd,&lecture)) {
-            char ligne[64]; if(!fgets(ligne,sizeof ligne,stdin) || ligne[0]=='q') fini=1;
-            else { ligne[strcspn(ligne,"\r\n")]=0; int prise; if(!config_nombre(ligne,1,3,&prise) || !p2p_jouer(&reseau,prise)) puts("REFUS action locale"); }
+        if(interne.relais && !lan_relayer(&lan,&c,reseau.transport.fd)) {
+            p2p_fermer(&reseau);
+            strcpy(erreur,"Relais indisponible. Vérifiez votre IP et le port.");
+            continue;
         }
-    }
-    if(en_reseau) p2p_fermer(&reseau);
+        menu=0;
+        if(headless) { setvbuf(stdin,NULL,_IONBF,0); setvbuf(stdout,NULL,_IOLBF,0); }
+        char statut[128]="Joueurs sur ce PC", ancien[128]="";
+        VueIHM vue={.jeu=&jeu,.joueur_local=en_reseau?(c.id<=c.joueurs?c.id:-1):0,.autoriser_coup=!en_reseau,.autoriser_rejouer=!en_reseau,.mode=c.mode==MODE_TCP?"MODE P2P TCP":c.mode==MODE_UDP?"MODE P2P UDP":"MODE LOCAL",.statut=statut};
+        if(vue.joueur_local==-1) vue.mode=c.mode==MODE_TCP?"SPECTATEUR TCP":"SPECTATEUR UDP";
+        char adresse[32];
+        if(c.duplex && (c.id==2 || *c.interface)) {
+            snprintf(adresse,sizeof adresse,"%s:%d",c.id==1?c.interface:c.pairs[0].ip,
+                     c.id==1?c.port:c.pairs[0].port);
+            vue.adresse=adresse;
+            vue.mode=c.id==1?"HÔTE  /  TCP":"INVITÉ  /  TCP";
+        }
+        int fd=headless?STDIN_FILENO:ihm_fd(ihm), fini=0; unsigned ancien_tour=(unsigned)-1; int ancien_coup=-1, ancien_reste=-1;
+        if(fd<0 || fd>=FD_SETSIZE) { if(en_reseau) p2p_fermer(&reseau); lan_arreter(&lan); code=1; break; }
+        while(!fini) {
+            if(en_reseau) { p2p_tick(&reseau); p2p_statut(&reseau,statut,sizeof statut); vue.autoriser_coup=p2p_peut_jouer(&reseau);
+                if(c.duplex && !strncmp(statut,"Attente",7))
+                    snprintf(statut,sizeof statut,c.id==1?"En attente de %s":"Connexion à %s",c.pairs[2-c.id].ip);
+            }
+            if(ancien_tour!=jeu.tour || ancien_reste!=jeu.restantes || ancien_coup!=vue.autoriser_coup || strcmp(ancien,statut)) {
+                if(ihm) ihm_afficher(ihm,&vue);
+                if(headless) printf("STATE tour=%u restantes=%d joueur=%d gagnant=%d pret=%d synchro=%d hash=%08" PRIx32 " | %s\n",jeu.tour,jeu.restantes,jeu.joueur,jeu.gagnant,vue.autoriser_coup,p2p_synchronise(&reseau),reseau.hashes[jeu.tour],statut);
+                ancien_tour=jeu.tour; ancien_reste=jeu.restantes; ancien_coup=vue.autoriser_coup; strcpy(ancien,statut);
+            }
+            while(ihm && !fini && ihm_evenements_en_attente(ihm)) {
+                ActionIHM a=ihm_evenement(ihm,&vue);
+                if(a.type==IHM_QUITTER) fini=1;
+                else if(a.type==IHM_MENU) {
+                    fini=menu=1;
+                } else if(a.type==IHM_PRENDRE) {
+                    if(en_reseau) { p2p_jouer(&reseau,a.valeur); vue.autoriser_coup=p2p_peut_jouer(&reseau); }
+                    else { int j=jeu.joueur; if(jeu_jouer(&jeu,j,a.valeur)) snprintf(statut,sizeof statut,"J%d a pris %d batonnet(s)",j,a.valeur); }
+                    ihm_afficher(ihm,&vue);
+                } else if(a.type==IHM_REJOUER && !en_reseau && jeu_initialiser_multi(&jeu,a.valeur,c.joueurs)) { snprintf(statut,sizeof statut,"Nouvelle partie locale"); ihm_afficher(ihm,&vue); }
+            }
+            if(fini) break;
+            fd_set lecture; FD_ZERO(&lecture); FD_SET(fd,&lecture); int max=fd;
+            if(en_reseau) transport_select(&reseau.transport,&lecture,&max);
+            struct timeval delai={.tv_sec=0,.tv_usec=50000};
+            int r=select(max+1,&lecture,NULL,NULL,en_reseau?&delai:NULL);
+            if(r<0) { if(errno==EINTR) continue; perror("select"); code=1; break; }
+            if(headless && r>0 && FD_ISSET(fd,&lecture)) {
+                char ligne[64]; if(!fgets(ligne,sizeof ligne,stdin) || ligne[0]=='q') fini=1;
+                else { ligne[strcspn(ligne,"\r\n")]=0; int prise; if(!config_nombre(ligne,1,3,&prise) || !p2p_jouer(&reseau,prise)) puts("REFUS action locale"); }
+            }
+        }
+        if(en_reseau) p2p_fermer(&reseau);
+        lan_arreter(&lan);
+        if(menu && argc!=1 && !*lan.locale) lan_detecter(&lan);
+    } while(menu);
     if(ihm) ihm_fermer(ihm);
     return code;
 }

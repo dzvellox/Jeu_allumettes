@@ -17,6 +17,8 @@ int transport_ouvrir(Transport *t,const Config *c) {
     if(t->fd<0) return 0;
     if(c->mode==MODE_TCP) { int oui=1; setsockopt(t->fd,SOL_SOCKET,SO_REUSEADDR,&oui,sizeof oui); }
     struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(c->port),.sin_addr.s_addr=htonl(INADDR_ANY)};
+    if(c->relais) a.sin_port=0; /* Port interne libre choisi par Linux. */
+    if(*c->interface) inet_pton(AF_INET,c->interface,&a.sin_addr);
     if(bind(t->fd,(struct sockaddr *)&a,sizeof a)<0 || (c->mode==MODE_TCP && listen(t->fd,MAX_PAIRS*2)<0)) { transport_fermer(t); return 0; }
     return 1;
 }

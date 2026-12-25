@@ -4,7 +4,7 @@
 #include "P2P/config.h"
 
 typedef struct IHM IHM;
-typedef enum { IHM_RIEN, IHM_PRENDRE, IHM_REJOUER, IHM_QUITTER } TypeAction;
+typedef enum { IHM_RIEN, IHM_PRENDRE, IHM_REJOUER, IHM_MENU, IHM_QUITTER } TypeAction;
 typedef struct { TypeAction type; int valeur; } ActionIHM;
 
 /* L'IHM lit une vue, mais ne modifie jamais l'etat du jeu. */
@@ -14,11 +14,12 @@ typedef struct {
     int autoriser_coup; /* le controleur decide (connexion, tour, etc.) */
     int autoriser_rejouer;
     const char *mode;   /* libelle affiche */
+    const char *adresse;
     const char *statut; /* court texte, ASCII */
 } VueIHM;
 
 IHM *ihm_ouvrir(void);
-int ihm_configurer(IHM *ihm, Config *config);
+int ihm_configurer(IHM *ihm, Config *config, char *locale, const char *erreur);
 void ihm_nombre_initial(IHM *ihm, int nombre);
 void ihm_fermer(IHM *ihm);
 int ihm_fd(const IHM *ihm);

@@ -8,6 +8,8 @@ typedef struct { int id; char ip[16]; int port; } AdressePair;
 typedef struct {
     Mode mode; int id, port, joueurs, nombre, total, duplex;
     char session[TAILLE_SESSION];
+    char interface[16];
+    int relais;
     AdressePair pairs[MAX_PAIRS]; /* index = id - 1; entree locale inutilisee */
 } Config;
 void config_defaut(Config *c);
